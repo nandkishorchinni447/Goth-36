@@ -1,0 +1,220 @@
+<script>
+// ==== CORE STATE ====
+let mode = null;
+let currentTask = 0;
+let score = 0;
+let correct = 0;
+let total = 0;
+let taskStart;
+let timer;
+let playerIndex = 0;
+let playerScores = [0,0];
+let playerAccuracies = [0,0];
+let playerTimes = [0,0];
+const totalFriendTasks = 7;
+let tasks = [];
+let personalBest = localStorage.getItem("brainPB") || 0;
+
+// ==== DOM ====
+const homeScreen = document.getElementById('homeScreen');
+const gameScreen = document.getElementById('gameScreen');
+const winnerScreen = document.getElementById('winnerScreen');
+const playerLabel = document.getElementById('playerLabel');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const taskText = document.getElementById('taskText');
+const optionsBox = document.getElementById('optionsBox');
+const optBtns = [
+  document.getElementById('opt1'),
+  document.getElementById('opt2'),
+  document.getElementById('opt3'),
+  document.getElementById('opt4')
+];
+const winnerText = document.getElementById('winnerText');
+const playAgainBtn = document.getElementById('playAgainBtn');
+const homeBtn = document.getElementById('homeBtn');
+const progressBar = document.getElementById('progressBar');
+
+// ==== TASK GENERATOR ====
+function generateTask() {
+  const r = Math.random();
+
+  // Math
+  if (r < 0.33) {
+    const a = Math.floor(Math.random() * 9) + 1;
+    const b = Math.floor(Math.random() * 9) + 1;
+    return { q: `${a} + ${b}`, answer: a + b };
+  }
+
+  // Color
+  if (r < 0.66) {
+    const colors = ["RED", "BLUE", "GREEN"];
+    const text = colors[Math.floor(Math.random() * 3)];
+    const color = colors[Math.floor(Math.random() * 3)];
+    return {
+      q: `<span style="color:${color.toLowerCase()}">${text}</span><br>Match?`,
+      answer: text === color ? "YES" : "NO"
+    };
+  }
+
+  // Direction
+  const arrows = ["⬆️", "⬇️", "⬅️", "➡️"];
+  const correct = arrows[Math.floor(Math.random() * 4)];
+  return { q: `Tap ${correct}`, answer: correct };
+}
+
+// ==== BUTTONS ====
+soloBtn.onclick = () => { mode="solo"; startSolo(); };
+friendBtn.onclick = () => { mode="friend"; startFriendMode(); };
+homeBtn.onclick = () => location.reload();
+playAgainBtn.onclick = () => mode==="solo" ? startSolo() : startFriendMode();
+
+// ==== SOLO ====
+function startSolo(){
+  homeScreen.classList.add("hidden");
+  winnerScreen.classList.add("hidden");
+  gameScreen.classList.remove("hidden");
+
+  playerLabel.textContent="Solo Mode";
+  score=correct=total=currentTask=0;
+  tasks=[];
+  nextTask();
+}
+
+// ==== FRIEND ====
+function startFriendMode(){
+  homeScreen.classList.add("hidden");
+  winnerScreen.classList.add("hidden");
+  gameScreen.classList.remove("hidden");
+
+  playerIndex=0;
+  playerScores=[0,0];
+  playerAccuracies=[0,0];
+  score=correct=total=currentTask=0;
+
+  tasks=[];
+  for(let i=0;i<totalFriendTasks;i++) tasks.push(generateTask());
+
+  playerLabel.textContent="Player 1";
+  nextTask();
+}
+
+// ==== GAME FLOW ====
+function nextTask(){
+  optBtns.forEach(b=>b.className="option-btn");
+
+  if(mode==="solo"){
+    tasks.push(generateTask());
+  }
+
+  const t = tasks[currentTask];
+  taskText.innerHTML = t.q;
+
+  let opts=[];
+  if(typeof t.answer==="number"){
+    opts=[t.answer, t.answer+1, t.answer-1, t.answer+2];
+  } else if(t.answer==="YES"||t.answer==="NO"){
+    opts=["YES","NO"];
+  } else {
+    opts=["⬆️","⬇️","⬅️","➡️"];
+  }
+  opts.sort(()=>Math.random()-0.5);
+
+  optBtns.forEach((b,i)=>{
+    if(opts[i]){
+      b.style.display="block";
+      b.innerHTML=opts[i];
+      b.onclick=()=>checkAnswer(opts[i], t.answer);
+    } else b.style.display="none";
+  });
+
+  startTimer();
+}
+
+// ==== TIMER ====
+function startTimer(){
+  clearInterval(timer);
+  const limit=3000;
+  taskStart=Date.now();
+  progressBar.style.width="100%";
+  timer=setInterval(()=>{
+    const p=1-(Date.now()-taskStart)/limit;
+    progressBar.style.width=(p*100)+"%";
+    if(p<=0){
+      clearInterval(timer);
+      wrong();
+    }
+  },20);
+}
+
+// ==== ANSWER LOGIC (FIXED) ====
+function checkAnswer(sel, ans){
+  clearInterval(timer);
+  total++;
+
+  if(sel==ans){
+    score+=10;
+    correct++;
+    currentTask++;
+    updateScore();
+    nextTask();
+  } else {
+    wrong();
+  }
+}
+
+function wrong(){
+  if(mode==="solo"){
+    endSoloGame();   // 🔴 IMMEDIATE END
+    return;
+  }
+
+  total++;
+  currentTask++;
+  updateScore();
+  nextTask();
+}
+
+// ==== SOLO END ====
+function endSoloGame(){
+  gameScreen.classList.add("hidden");
+  winnerScreen.classList.remove("hidden");
+
+  let msg = `Game Over<br>Score: ${score}`;
+  if(score > personalBest){
+    personalBest = score;
+    localStorage.setItem("brainPB", personalBest);
+    msg += "<br>🎉 New Personal Best!";
+  }
+  winnerText.innerHTML = msg;
+}
+
+// ==== SCORE UI ====
+function updateScore(){
+  scoreDisplay.textContent =
+    `Score: ${score} Accuracy: ${Math.round(correct/Math.max(1,total)*100)}%`;
+}
+
+// ==== FRIEND SWITCH ====
+function nextFriend(){
+  playerScores[playerIndex]=score;
+  playerAccuracies[playerIndex]=Math.round(correct/Math.max(1,total)*100);
+
+  if(playerIndex===0){
+    playerIndex=1;
+    score=correct=total=currentTask=0;
+    tasks=[];
+    for(let i=0;i<totalFriendTasks;i++) tasks.push(generateTask());
+    playerLabel.textContent="Player 2";
+    nextTask();
+  } else showWinner();
+}
+
+// ==== FRIEND WINNER ====
+function showWinner(){
+  gameScreen.classList.add("hidden");
+  winnerScreen.classList.remove("hidden");
+  winnerText.textContent =
+    playerScores[0]>playerScores[1] ? "Player 1 Wins!" :
+    playerScores[1]>playerScores[0] ? "Player 2 Wins!" : "Draw!";
+}
+</script>
